@@ -22,6 +22,7 @@ import cardRoutes from './routes/cards.js';
 import wishRoutes from './routes/wishes.js';
 import divisionRoutes from './routes/divisions.js';
 import importRoutes from './routes/import.js';
+import dreamRoutes from './routes/dreams.js';
 import spendRoutes from './routes/spend.js';
 import entityRoutes from './routes/entities.js';
 
@@ -77,6 +78,7 @@ export async function buildApp() {
   await app.register(wishRoutes);
   await app.register(divisionRoutes);
   await app.register(importRoutes);
+  await app.register(dreamRoutes);
   await app.register(spendRoutes);
   await app.register(entityRoutes);
 

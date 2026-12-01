@@ -10,6 +10,7 @@ import { billsForMonth, billsAnalysis } from '../lib/bills.js';
 import { unreservedByCard } from '../lib/reserve.js';
 import { divisionsMonth } from '../lib/divisions.js';
 import { cardsSummary } from '../lib/cards.js';
+import { dreamsOverview, weekStart } from '../lib/dreams.js';
 
 const goalBody = z.object({
   name: z.string().trim().min(1).max(60),
@@ -117,6 +118,13 @@ export default async function planningRoutes(app: FastifyInstance) {
         from transactions t join accounts a on a.id = t.account_id
         where t.user_id = ${uid} and t.entity_id = ${eid} and a.type = 'cartao' and t.kind in ('despesa', 'receita')`,
     ]);
+    const [dreamsOv, reviewRow] = await Promise.all([
+      dreamsOverview(uid, eid),
+      sql`select 1 from dream_reviews where entity_id = ${eid} and week_start = ${weekStart()}`,
+    ]);
+    const activeDreams = dreamsOv.dreams.filter((d) => !['realizado', 'pausado'].includes(d.status));
+    const nextActions = activeDreams.filter((d) => d.nextAction).map((d) => ({ dreamId: d.id, dreamName: d.name, icon: d.icon, ...d.nextAction }))
+      .sort((a: any, b: any) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || String(a.dueDate ?? '9999').localeCompare(String(b.dueDate ?? '9999'))).slice(0, 3);
     const cardOwed = cardsAll.reduce((s, c) => s + Math.max(0, c.owedCents), 0);
     const cardDue = cardsAll.reduce((s, c) => {
       const inv = c.lastInvoice;
@@ -159,6 +167,17 @@ export default async function planningRoutes(app: FastifyInstance) {
       expensesByCategory: categories,
       budgets,
       pendingCaptures: pending[0].count,
+      dreams: {
+        active: activeDreams.length,
+        targetCents: dreamsOv.totals.targetCents,
+        currentCents: dreamsOv.totals.currentCents,
+        monthlyNeededCents: dreamsOv.totals.monthlyNeededCents,
+        actionsOpen: dreamsOv.totals.actionsOpen,
+        actionsLate: dreamsOv.totals.actionsLate,
+        nextActions,
+        reviewDue: activeDreams.length > 0 && reviewRow.length === 0 && [0, 6].includes(new Date().getDay()),
+        top: activeDreams.slice(0, 3).map((d) => ({ id: d.id, name: d.name, icon: d.icon, progress: d.progress, currentCents: d.currentCents, targetCents: d.targetCents })),
+      },
       cards: {
         count: cardsAll.length,
         owedCents: cardOwed,

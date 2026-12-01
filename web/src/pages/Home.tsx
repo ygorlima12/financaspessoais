@@ -151,17 +151,27 @@ export default function Home() {
           </div>
         </Link>
 
-        <Link to="/crescer?tab=metas" className="card" style={{ color: 'inherit' }}>
-          <strong>🎯 Metas</strong>
-          {d.goals.length === 0 && <div className="small muted" style={{ marginTop: 8 }}>Crie metas para guiar seus aportes.</div>}
-          {d.goals.map((g: any) => (
+        <Link to="/crescer?tab=sonhos" className="card" style={{ color: 'inherit' }}>
+          <strong>🌟 Sonhos</strong>
+          {d.dreams?.active === 0 && <div className="small muted" style={{ marginTop: 8 }}>Dê nome a um sonho e ele vira plano e ações.</div>}
+          {(d.dreams?.top ?? []).map((g: any) => (
             <div key={g.id} style={{ marginTop: 10 }}>
               <div className="small" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                <span>{g.icon} {g.name}</span><span className="muted num">{pct(g.progress)}</span>
+                <span>{g.icon} {g.name}</span><span className="muted num">{g.progress != null ? pct(g.progress) : '—'}</span>
               </div>
-              <Progress value={g.progress} color="var(--purple)" />
+              <Progress value={g.progress ?? 0} color="var(--purple)" />
             </div>
           ))}
+          {d.dreams?.nextActions?.length > 0 && (
+            <div className="small" style={{ marginTop: 10, borderTop: '0.5px solid var(--sep)', paddingTop: 8 }}>
+              <div className="muted" style={{ marginBottom: 4 }}>Próximas ações</div>
+              {d.dreams.nextActions.map((a: any) => (
+                <div key={a.id} style={{ display: 'flex', gap: 6, padding: '2px 0', color: a.late ? 'var(--red)' : undefined }}>
+                  <span>{a.late ? '⚠️' : '☐'}</span><span className="grow" style={{ flex: 1 }}>{a.title}{a.owner ? ` · ${a.owner}` : ''}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </Link>
       </div>
 
@@ -252,6 +262,8 @@ function pendingItems(d: any): Pend[] {
   if (d.cardsUnreserved?.length) out.push({ key: 'unres', icon: '💳', tone: 'orange', to: '/cartao', title: `${money(d.cardsUnreserved.reduce((s: number, c: any) => s + c.totalCents, 0))} no cartão sem dinheiro guardado`, meta: d.cardsUnreserved.map((c: any) => `${c.name}: ${c.count}`).join(' · ') })
   if (d.divisions?.configured && d.divisions.pendingCount > 0) out.push({ key: 'div', icon: '🧩', tone: 'purple', to: '/crescer?tab=divisoes', title: `${money(d.divisions.pendingCents)} das entradas ainda não separados`, meta: `${d.divisions.pendingCount} ${d.divisions.pendingCount === 1 ? 'pote pendente' : 'potes pendentes'}` })
   if (d.divisions?.configured && d.divisions.unsplitCount > 0) out.push({ key: 'unsplit', icon: '🧩', tone: 'purple', to: '/crescer?tab=divisoes', title: `${d.divisions.unsplitCount} ${d.divisions.unsplitCount === 1 ? 'entrada sem divisão' : 'entradas sem divisão'}`, meta: 'Toque para dividir pelos potes' })
+  if (d.dreams?.actionsLate > 0) out.push({ key: 'dlate', icon: '🌟', tone: 'red', to: '/crescer?tab=sonhos', title: `${d.dreams.actionsLate} ${d.dreams.actionsLate === 1 ? 'ação de sonho atrasada' : 'ações de sonhos atrasadas'}`, meta: d.dreams.nextActions.filter((a: any) => a.late).map((a: any) => a.title).join(' · ') })
+  if (d.dreams?.reviewDue) out.push({ key: 'review', icon: '📝', tone: 'purple', to: '/crescer?tab=sonhos&revisao=1', title: 'Revisão semanal dos sonhos', meta: '5 minutos: o que avançou e a próxima ação de cada sonho' })
   for (const b of d.bills?.upcoming ?? []) out.push({ key: 'up' + b.id, icon: '📅', tone: 'blue', to: '/contas', title: `${b.name} ${b.daysLeft === 0 ? 'vence hoje' : `vence dia ${Number(b.dueDate.slice(8, 10))}`}`, meta: money(b.amountCents) })
   return out
 }

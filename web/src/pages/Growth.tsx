@@ -7,9 +7,10 @@ import { INVESTMENT_COLORS, INVESTMENT_TYPES, dayLabel, fromLocalInput, money, p
 import { notifyChanged, useApi } from '../hooks'
 import Wishes from './Wishes'
 import Divisions from './Divisions'
+import Dreams from './Dreams'
 import { Empty, ErrorBox, Field, MoneyField, Progress, Segmented, Sheet, Spinner, Switch, useSubmit } from '../components/ui'
 
-type Tab = 'investimentos' | 'reserva' | 'metas' | 'sonhos' | 'divisoes'
+type Tab = 'investimentos' | 'reserva' | 'sonhos' | 'desejos' | 'divisoes'
 
 export default function Growth() {
   const [params, setParams] = useSearchParams()
@@ -19,15 +20,15 @@ export default function Growth() {
       <div className="page-head">
         <div>
           <h1>Crescer</h1>
-          <div className="sub">Investimentos, reserva, metas, sonhos e divisões</div>
+          <div className="sub">Investimentos, reserva, sonhos, desejos e divisões</div>
         </div>
       </div>
       <Segmented<Tab> value={tab} onChange={(t) => setParams({ tab: t })}
-        options={[['investimentos', 'Investir'], ['reserva', 'Reserva'], ['metas', 'Metas'], ['sonhos', 'Sonhos'], ['divisoes', 'Divisões']]} />
+        options={[['investimentos', 'Investir'], ['reserva', 'Reserva'], ['sonhos', 'Sonhos'], ['desejos', 'Desejos'], ['divisoes', 'Divisões']]} />
       {tab === 'investimentos' && <Investments />}
       {tab === 'reserva' && <Reserve />}
-      {tab === 'metas' && <Goals />}
-      {tab === 'sonhos' && <Wishes />}
+      {tab === 'sonhos' && <Dreams />}
+      {tab === 'desejos' && <Wishes />}
       {tab === 'divisoes' && <Divisions />}
     </>
   )
@@ -306,7 +307,7 @@ function ReserveSettings({ r, onClose }: { r: any; onClose: () => void }) {
 
 // ======================= Metas =======================
 
-function Goals() {
+export function Goals() {
   const { data, loading } = useApi<any[]>('/goals')
   const [edit, setEdit] = useState<any | 'new' | null>(null)
   const [add, setAdd] = useState<any | null>(null)
@@ -344,7 +345,7 @@ function Goals() {
   )
 }
 
-function GoalForm({ goal, onClose }: { goal: any | null; onClose: () => void }) {
+export function GoalForm({ goal, onClose }: { goal: any | null; onClose: () => void }) {
   const [v, setV] = useState({
     name: goal?.name ?? '', icon: goal?.icon ?? '🎯', targetCents: goal?.targetCents ?? null, savedCents: goal?.savedCents ?? 0,
     deadline: goal?.deadline ?? '', achieved: goal?.achieved ?? false,
@@ -376,12 +377,12 @@ function GoalForm({ goal, onClose }: { goal: any | null; onClose: () => void }) 
   )
 }
 
-function GoalAdd({ goal, onClose }: { goal: any; onClose: () => void }) {
+export function GoalAdd({ goal, onClose }: { goal: any; onClose: () => void }) {
   const [c, setC] = useState<number | null>(null)
   const { busy, error, run } = useSubmit()
   const save = () => run(async () => {
     if (!c) throw new Error('Informe o valor.')
-    await api(`/goals/${goal.id}`, { method: 'PATCH', body: { savedCents: goal.savedCents + c } })
+    await api(`/goals/${goal.id}/contribute`, { body: { amountCents: c } })
     notifyChanged(); onClose()
   })
   return (

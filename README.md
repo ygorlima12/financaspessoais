@@ -143,6 +143,12 @@ Passo a passo em **[docs/android-macrodroid.md](docs/android-macrodroid.md)**. R
   O custo mensal vem, por padrão, da soma das contas cadastradas vigentes no mês (fixas + estimativa das variáveis);
   em Investir › Reserva › Configurar dá para trocar pela média das despesas dos últimos 3 meses ou por um valor manual.
 - **Metas:** valor guardado + saldo dos investimentos vinculados; com prazo, mostra quanto guardar por mês.
+- **Sonhos (Crescer › Sonhos):** sonho (o porquê, papel da vida, horizonte, quando) → planos (metas com valor e prazo;
+  investimentos e potes das divisões abastecem) → ações (únicas ou recorrentes, com responsável; as financeiras, com valor e
+  plano, se marcam sozinhas quando o dinheiro entra no período). Estado do sonho muda sozinho (sonhando → planejando →
+  em andamento). Revisão semanal: ações feitas, ritmo de guardar x necessário, próxima ação de cada sonho, humor e
+  anotações, com resumo opcional pela IA. Início mostra os sonhos e as próximas ações; o sino avisa ações atrasadas e a
+  revisão pendente (sáb/dom). A aba Metas virou os planos dentro dos sonhos; metas antigas aparecem para serem ligadas.
 - **Divisões da entrada (Crescer › Divisões):** potes com percentual (dízimo, reserva, investimento, viagem, mesada…),
   configuráveis por entidade; cada entrada (manual ou por notificação) é repartida ao ser lançada. "Separar" executa o
   destino do pote: transferência para a reserva, aporte no investimento, valor guardado na meta, saída na categoria ou

@@ -172,6 +172,7 @@ export async function executeAllocation(
       } else if (dest === 'meta') {
         const [g] = await tx`update goals set saved_cents = saved_cents + ${amount} where id = ${a.destinationId} and user_id = ${userId} and entity_id = ${entityId} returning id`;
         if (!g) throw new HttpError(400, 'A meta desta divisão não existe mais. Edite a divisão.');
+        await tx`insert into goal_contributions (goal_id, amount_cents, occurred_at, source, ref_id, note) values (${g.id}, ${amount}, ${now}, 'divisao', ${allocationId}, ${label})`;
       } else if (dest === 'categoria') {
         const [c] = await tx`select id, kind from categories where id = ${a.destinationId} and user_id = ${userId} and entity_id = ${entityId}`;
         if (!c) throw new HttpError(400, 'A categoria desta divisão não existe mais. Edite a divisão.');
@@ -207,6 +208,7 @@ export async function undoAllocation(userId: string, entityId: string, allocatio
       await tx`delete from transactions where id = ${a.doneTransactionId}`;
     } else if (a.destinationType === 'meta' && a.destinationId) {
       await tx`update goals set saved_cents = greatest(0, saved_cents - ${a.amountCents}) where id = ${a.destinationId}`;
+      await tx`delete from goal_contributions where source = 'divisao' and ref_id = ${allocationId}`;
     }
     const [row] = await tx`update division_allocations set done_at = null, done_transaction_id = null where id = ${allocationId} returning *`;
     return row;

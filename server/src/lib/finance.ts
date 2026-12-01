@@ -162,7 +162,8 @@ export async function goalsWithProgress(userId: string, entityId: string) {
       from investments i join investment_movements m on m.investment_id = i.id
       where i.goal_id = g.id
     ), 0) as linked_cents,
-    (select coalesce(json_agg(json_build_object('id', i.id, 'name', i.name)), '[]') from investments i where i.goal_id = g.id) as linked_investments
+    (select coalesce(json_agg(json_build_object('id', i.id, 'name', i.name)), '[]') from investments i where i.goal_id = g.id) as linked_investments,
+    (select name from dreams d where d.id = g.dream_id) as dream_name
     from goals g where g.user_id = ${userId} and g.entity_id = ${entityId}
     order by g.achieved, g.deadline nulls last, g.created_at`;
   const today = new Date();
