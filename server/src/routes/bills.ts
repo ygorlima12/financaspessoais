@@ -4,6 +4,7 @@ import { sql } from '../db.js';
 import { HttpError, monthRange, onlySent, parse, requireAuth, zDateTime, zIdParam, zMonth, zPositiveCents } from '../lib/http.js';
 import { addMonths, billsAnalysis, billsForMonth } from '../lib/bills.js';
 import { getSettings } from '../lib/finance.js';
+import { invoiceFor } from '../lib/cards.js';
 import { insertTx } from './transactions.js';
 
 const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -54,7 +55,24 @@ export default async function billRoutes(app: FastifyInstance) {
     const q = parse(z.object({ month: zMonth.optional() }), req.query);
     const { month } = monthRange(q.month);
     const [bills, analysis] = await Promise.all([billsForMonth(req.userId, req.entityId, month), billsAnalysis(req.userId, req.entityId, month)]);
-    return { month, bills, analysis };
+    // Contas que saem de um cartão aparecem agrupadas na fatura do cartão (vence no dia do cartão)
+    const cardIds = [...new Set(bills.filter((b) => b.accountType === 'cartao' && b.accountId).map((b) => b.accountId as string))];
+    const cardGroups = [];
+    for (const id of cardIds) {
+      const [card] = await sql`select * from accounts where id = ${id} and user_id = ${req.userId} and entity_id = ${req.entityId}`;
+      if (!card) continue;
+      const inv = await invoiceFor(req.userId, req.entityId, card, month);
+      const mine = bills.filter((b) => b.accountId === id);
+      cardGroups.push({
+        accountId: id, name: card.name, color: card.color, bank: card.bank, dueDay: card.dueDay, closingDay: card.closingDay,
+        billIds: mine.map((b) => b.id),
+        billsTotalCents: mine.reduce((s, b) => s + b.amountCents, 0),
+        chargedCents: mine.filter((b) => b.status === 'paga').reduce((s, b) => s + (b.paidCents ?? b.amountCents), 0),
+        chargedCount: mine.filter((b) => b.status === 'paga').length,
+        invoice: { month: inv.month, status: inv.status, totalCents: inv.totalCents, paidCents: inv.paidCents, remainingCents: inv.remainingCents, dueDate: inv.dueDate, periodStart: inv.periodStart, periodEnd: inv.periodEnd },
+      });
+    }
+    return { month, bills, analysis, cardGroups };
   });
 
   app.get('/api/bills/all', async (req) => {

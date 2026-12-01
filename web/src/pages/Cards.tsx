@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { useData } from '../data'
 import { fromLocalInput, money, monthLabel, pct, shiftMonth, timeLabel, toLocalInput } from '../format'
@@ -32,8 +32,9 @@ const d = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR
 
 export default function Cards() {
   const { data: cards, loading, reload } = useApi<Card[]>('/cards')
-  const [cardId, setCardId] = useState<string | null>(null)
-  const [month, setMonth] = useState<string | null>(null)
+  const [params] = useSearchParams()
+  const [cardId, setCardId] = useState<string | null>(params.get('conta'))
+  const [month, setMonth] = useState<string | null>(params.get('mes'))
   const card = cards?.find((c) => c.id === cardId) ?? cards?.[0] ?? null
   useEffect(() => { if (card && !month) setMonth(card.openInvoice.month) }, [card, month])
   const inv = useApi<Invoice>(card && month ? `/cards/${card.id}/invoice?month=${month}` : null)

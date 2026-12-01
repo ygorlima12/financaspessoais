@@ -6,6 +6,11 @@ import { fromLocalInput, money, monthKey, monthLabel, pct, shiftMonth, toLocalIn
 import { notifyChanged, useApi } from '../hooks'
 import { Empty, ErrorBox, Field, MoneyField, Progress, Segmented, Sheet, Spinner, Switch, useSubmit } from '../components/ui'
 
+export type CardGroup = {
+  accountId: string; name: string; color: string; bank: string | null; dueDay: number | null; closingDay: number | null; billIds: string[]
+  billsTotalCents: number; chargedCents: number; chargedCount: number
+  invoice: { month: string; status: 'aberta' | 'fechada' | 'paga' | 'vencida' | 'parcial'; totalCents: number; paidCents: number; remainingCents: number; dueDate: string; periodStart: string; periodEnd: string }
+}
 export type Bill = {
   id: string; name: string; categoryId: string | null; accountId: string | null; amountCents: number
   nature: 'fixa' | 'variavel'; priority: 'essencial' | 'importante' | 'superfluo'; dueDay: number
@@ -37,7 +42,8 @@ export default function Bills() {
   const [params] = useSearchParams()
   const [month, setMonth] = useState(params.get('mes') ?? monthKey())
   const [view, setView] = useState<'todas' | 'fixa' | 'variavel'>('todas')
-  const { data, loading, reload } = useApi<{ bills: Bill[]; analysis: any }>(`/bills?month=${month}`)
+  const { data, loading, reload } = useApi<{ bills: Bill[]; analysis: any; cardGroups: CardGroup[] }>(`/bills?month=${month}`)
+  const [openCards, setOpenCards] = useState<Record<string, boolean>>({})
   const [edit, setEdit] = useState<Bill | 'new' | null>(null)
   const [pay, setPay] = useState<Bill | null>(null)
   const [showAnalysis, setShowAnalysis] = useState(false)
@@ -51,9 +57,54 @@ export default function Bills() {
     act(b.id, () => api(`/bills/${b.id}/pay`, { body: b.suggestedTransaction ? { month, transactionId: b.suggestedTransaction.id } : { month } }))
 
   const bills = (data?.bills ?? []).filter((b) => view === 'todas' || b.nature === view)
+  const cardGroups = (data?.cardGroups ?? []).map((g) => ({ ...g, bills: bills.filter((b) => g.billIds.includes(b.id)) })).filter((g) => g.bills.length > 0)
+  const inCard = new Set(cardGroups.flatMap((g) => g.billIds))
+  const plainBills = bills.filter((b) => !inCard.has(b.id))
   const a = data?.analysis
   const openTotal = bills.filter((b) => b.status !== 'paga').reduce((s, b) => s + b.amountCents, 0)
   const paidTotal = bills.filter((b) => b.status === 'paga').reduce((s, b) => s + (b.paidCents ?? b.amountCents), 0)
+
+  const renderRow = (b: Bill, inCardGroup: boolean) => {
+                  const st = inCardGroup ? (b.status === 'paga' ? { label: 'na fatura', cls: 'green' } : { label: 'a lançar', cls: '' }) : STATUS[b.status](b)
+                  return (
+                    <div key={b.id} className="row" style={{ alignItems: 'flex-start', paddingTop: 12, paddingBottom: 12, paddingLeft: inCardGroup ? 28 : undefined, background: inCardGroup ? 'var(--bg-fill)' : undefined }}>
+                      <button className="icon-dot" style={{ border: 0, background: b.categoryColor ? `color-mix(in srgb, ${b.categoryColor} 22%, transparent)` : undefined, opacity: b.status === 'paga' ? 0.5 : 1 }} onClick={() => setEdit(b)}>
+                        {b.categoryIcon ?? '🧾'}
+                      </button>
+                      <div className="grow" style={{ cursor: 'pointer' }} onClick={() => setEdit(b)}>
+                        <div className="title" style={{ textDecoration: b.status === 'paga' ? 'line-through' : 'none', opacity: b.status === 'paga' ? 0.6 : 1 }}>{b.name}</div>
+                        <div className="meta">
+                          dia {dayOf(b.dueDate)} · {b.nature === 'fixa' ? 'fixa' : 'variável'}
+                          {b.installmentNo ? ` · parcela ${b.installmentNo}/${b.installments}` : b.endsOn ? ` · até ${monthName(b.endsOn.slice(0, 7))}` : ''}
+                          {b.accountName ? ` · ${b.accountName}` : ''}
+                        </div>
+                        {b.status !== 'paga' && b.suggestedTransaction && (
+                          <div className="small" style={{ color: 'var(--blue)', marginTop: 2 }}>Parece paga: “{b.suggestedTransaction.description}” {money(b.suggestedTransaction.amountCents)}</div>
+                        )}
+                      </div>
+                      <div className="end">
+                        <div className="num" style={{ fontWeight: 500 }}>{money(b.status === 'paga' ? b.paidCents : b.amountCents)}</div>
+                        <span className={`pill ${st.cls}`}>{st.label}</span>
+                        {b.status !== 'paga' && (
+                          <div style={{ marginTop: 6, display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                            {b.accountId || b.suggestedTransaction ? (
+                              <button className="btn sm green" disabled={busy === b.id} onClick={() => quickPay(b)}>{b.suggestedTransaction ? '✓ Vincular' : inCardGroup ? '✓ Lançar' : '✓ Paga'}</button>
+                            ) : (
+                              <button className="btn sm secondary" onClick={() => setPay(b)}>Pagar</button>
+                            )}
+                            {(b.accountId || b.suggestedTransaction) && <button className="btn sm secondary" onClick={() => setPay(b)}>…</button>}
+                          </div>
+                        )}
+                        {b.status === 'paga' && (
+                          <div style={{ marginTop: 4 }}>
+                            <button className="link-btn small" style={{ color: 'var(--text-2)' }} disabled={busy === b.id}
+                              onClick={() => confirm('Desfazer o pagamento deste mês? O lançamento criado por ele será apagado.') && act(b.id, () => api(`/bills/${b.id}/pay/${month}`, { method: 'DELETE' }))}>desfazer</button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+  }
 
   return (
     <>
@@ -85,54 +136,53 @@ export default function Bills() {
                 <div className="card stat"><div className="label">Em aberto</div><div className="value num">{money(openTotal)}</div></div>
                 <div className="card stat"><div className="label">Pagas</div><div className="value num pos">{money(paidTotal)}</div></div>
               </div>
-              <div className="section-title">{bills.length} {bills.length === 1 ? 'conta' : 'contas'} <button className="link-btn" onClick={() => setEdit('new')}>+ Nova</button></div>
-              <div className="list">
-                {bills.map((b) => {
-                  const st = STATUS[b.status](b)
-                  return (
-                    <div key={b.id} className="row" style={{ alignItems: 'flex-start', paddingTop: 12, paddingBottom: 12 }}>
-                      <button className="icon-dot" style={{ border: 0, background: b.categoryColor ? `color-mix(in srgb, ${b.categoryColor} 22%, transparent)` : undefined, opacity: b.status === 'paga' ? 0.5 : 1 }} onClick={() => setEdit(b)}>
-                        {b.categoryIcon ?? '🧾'}
-                      </button>
-                      <div className="grow" style={{ cursor: 'pointer' }} onClick={() => setEdit(b)}>
-                        <div className="title" style={{ textDecoration: b.status === 'paga' ? 'line-through' : 'none', opacity: b.status === 'paga' ? 0.6 : 1 }}>{b.name}</div>
-                        <div className="meta">
-                          dia {dayOf(b.dueDate)} · {b.nature === 'fixa' ? 'fixa' : 'variável'}
-                          {b.installmentNo ? ` · parcela ${b.installmentNo}/${b.installments}` : b.endsOn ? ` · até ${monthName(b.endsOn.slice(0, 7))}` : ''}
-                          {b.accountName ? ` · ${b.accountName}` : ''}
+              <div className="section-title">{bills.length} {bills.length === 1 ? 'conta' : 'contas'}{cardGroups.length ? ` · ${cardGroups.length} ${cardGroups.length === 1 ? 'fatura' : 'faturas'}` : ''} <button className="link-btn" onClick={() => setEdit('new')}>+ Nova</button></div>
+              {cardGroups.map((g) => {
+                const inv = g.invoice
+                const isOpen = !!openCards[g.accountId]
+                const invPaid = inv.status === 'paga'
+                const pending = g.bills.length - g.chargedCount
+                const dueDay = inv.dueDate ? Number(inv.dueDate.slice(8, 10)) : g.dueDay
+                const todayStr = new Date().toISOString().slice(0, 10)
+                const pill = invPaid ? { label: 'fatura paga', cls: 'green' } : inv.status === 'vencida' ? { label: 'fatura vencida', cls: 'red' } : inv.status === 'fechada' || inv.status === 'parcial' ? { label: inv.dueDate === todayStr ? 'vence hoje' : 'fatura fechada', cls: 'orange' } : { label: 'em aberto', cls: '' }
+                return (
+                  <div key={g.accountId} className="list" style={{ marginBottom: 10, borderLeft: `4px solid ${g.color}` }}>
+                    <div style={{ padding: '12px 14px 12px 12px' }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }} onClick={() => setOpenCards({ ...openCards, [g.accountId]: !isOpen })}>
+                        <div className="icon-dot" style={{ background: `color-mix(in srgb, ${g.color} 22%, transparent)` }}>💳</div>
+                        <div className="grow" style={{ minWidth: 0 }}>
+                          <div className="title" style={{ textDecoration: invPaid ? 'line-through' : 'none', opacity: invPaid ? 0.6 : 1 }}>Fatura · {g.name}</div>
+                          <div className="meta">dia {dueDay} · {g.bills.length} {g.bills.length === 1 ? 'conta' : 'contas'}{pending > 0 ? ` · ${pending} a lançar` : ' · todas na fatura'}</div>
                         </div>
-                        {b.status !== 'paga' && b.suggestedTransaction && (
-                          <div className="small" style={{ color: 'var(--blue)', marginTop: 2 }}>Parece paga: “{b.suggestedTransaction.description}” {money(b.suggestedTransaction.amountCents)}</div>
-                        )}
+                        <div className="end" style={{ textAlign: 'right' }}>
+                          <div className="num" style={{ fontWeight: 500 }}>{money(g.billsTotalCents)}</div>
+                          <span className={`pill ${pill.cls}`}>{pill.label}</span>
+                        </div>
                       </div>
-                      <div className="end">
-                        <div className="num" style={{ fontWeight: 500 }}>{money(b.status === 'paga' ? b.paidCents : b.amountCents)}</div>
-                        <span className={`pill ${st.cls}`}>{st.label}</span>
-                        {b.status !== 'paga' && (
-                          <div style={{ marginTop: 6, display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                            {b.accountId || b.suggestedTransaction ? (
-                              <button className="btn sm green" disabled={busy === b.id} onClick={() => quickPay(b)}>{b.suggestedTransaction ? '✓ Vincular' : '✓ Paga'}</button>
-                            ) : (
-                              <button className="btn sm secondary" onClick={() => setPay(b)}>Pagar</button>
-                            )}
-                            {(b.accountId || b.suggestedTransaction) && <button className="btn sm secondary" onClick={() => setPay(b)}>…</button>}
-                          </div>
-                        )}
-                        {b.status === 'paga' && (
-                          <div style={{ marginTop: 4 }}>
-                            <button className="link-btn small" style={{ color: 'var(--text-2)' }} disabled={busy === b.id}
-                              onClick={() => confirm('Desfazer o pagamento deste mês? O lançamento criado por ele será apagado.') && act(b.id, () => api(`/bills/${b.id}/pay/${month}`, { method: 'DELETE' }))}>desfazer</button>
-                          </div>
-                        )}
+                      <div className="small muted" style={{ marginTop: 6, paddingLeft: 46 }}>
+                        Fatura de {monthName(inv.month)}: <b>{money(inv.totalCents)}</b> no total{inv.paidCents > 0 && !invPaid ? ` · ${money(inv.paidCents)} pagos` : ''}
+                        {' · '}<button className="link-btn" onClick={() => setOpenCards({ ...openCards, [g.accountId]: !isOpen })}>{isOpen ? 'ocultar contas ▴' : 'ver contas ▾'}</button>
                       </div>
+                      {!invPaid && (
+                        <div style={{ marginTop: 8, paddingLeft: 46, display: 'flex', gap: 6 }}>
+                          {pending > 0 && <button className="btn sm secondary" disabled={busy === g.accountId} onClick={() => act(g.accountId, async () => { for (const b of g.bills) if (b.status !== 'paga') await api(`/bills/${b.id}/pay`, { body: { month } }) })}>Lançar {pending} na fatura</button>}
+                          <Link className="btn sm green" to={`/cartao?conta=${g.accountId}&mes=${inv.month}`}>Pagar fatura</Link>
+                        </div>
+                      )}
                     </div>
-                  )
-                })}
-              </div>
+                    {isOpen && g.bills.map((b) => renderRow(b, true))}
+                  </div>
+                )
+              })}
+              {plainBills.length > 0 && (
+                <div className="list">
+                  {plainBills.map((b) => renderRow(b, false))}
+                </div>
+              )}
             </>
           )}
           <div className="info-box small" style={{ marginTop: 16 }}>
-            💳 <b>Cartão de crédito não é uma conta</b>: é só o meio de pagamento. Cadastre o que vai nele (assinaturas, parcelas) com “sai de: Cartão”, e pague a fatura como <Link to="/lancamentos">transferência</Link> da conta para o cartão.
+            💳 <b>Contas no cartão aparecem dentro da fatura</b>: cadastre assinaturas e parcelas com “sai de: Cartão” e elas somam na fatura do mês em que vencem. “Lançar” põe a conta na fatura; a fatura inteira você paga em <Link to="/cartao">Cartão</Link>.
           </div>
         </>
       )}

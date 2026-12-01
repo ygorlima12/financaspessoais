@@ -162,6 +162,9 @@ Passo a passo em **[docs/android-macrodroid.md](docs/android-macrodroid.md)**. R
   guardado e divisões pendentes ficam atrás do sino (com contador), em vez de cards espalhados na tela.
 - **Início › Cartão de crédito:** quanto está devendo no cartão, quanto vence este mês, fatia das saídas do mês e da renda
   (teto de referência: 30% da renda; verde até 20%, laranja até 30%, vermelho acima), variação de compras vs mês anterior.
+- **Contas no cartão:** na lista de Contas, o que sai de um cartão aparece agrupado como uma única linha "Fatura · Cartão",
+  com o total das contas, o dia de vencimento do cartão, o status da fatura e o total real da fatura; expande para ver
+  cada conta. "Lançar na fatura" põe as contas pendentes na fatura; "Pagar fatura" abre o cartão no mês certo.
 - **Cartão › guardar:** ao marcar "guardar" (ou "Guardar tudo") o app pergunta de qual conta o dinheiro sai e para qual
   poupança vai, registra a transferência (desconta da origem) e a classifica na categoria 💳 Cartão de crédito, que
   aparece em Início e em Categorias como "quanto saiu para o cartão" neste mês. A fatura mostra guardado x falta guardar.
